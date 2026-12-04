@@ -10,6 +10,9 @@ export const env = {
   node_environment: (process.env.NODE_ENVIRONMENT as string) || "development",
   database_url: (process.env.DATABASE_URL as string) || "",
 
+  // Redis configuration
+  redis_url: (process.env.REDIS_URL as string) || "",
+
   // Cloudflare R2 configuration
   r2_accountId: (process.env.R2_ACCOUNT_ID as string) || "",
   r2_accessKeyId: (process.env.R2_ACCESS_KEY_ID as string) || "",
