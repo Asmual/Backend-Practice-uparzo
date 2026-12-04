@@ -1,0 +1,12 @@
+services:
+  redisinsight:
+    image: redis/redisinsight:latest
+    container_name: redisinsight-gui
+    ports:
+      - "5540:5540"
+    volumes:
+      - redisinsight_data:/data
+    restart: unless-stopped
+
+volumes:
+  redisinsight_data:
