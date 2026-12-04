@@ -139,3 +139,23 @@ All API routes are prefixed under `/api/v1`.
 - **POST `/likes/:postId`**: Track unique post likers using Redis Sets.
 - **DELETE `/delete/:key`**: Delete a cached key.
 - **POST `/students/left`**, **POST `/students/right`**, **GET `/students`**, **DELETE `/students/left`**, **DELETE `/students/right`**, **DELETE `/students/remove`**: Redis List queue operations.
+
+---
+
+## Docker Setup
+
+### 1. Build the Backend Image
+```bash
+docker build -f dockerfile -t backend-practice-app .
+```
+
+### 2. Run the Backend Container
+```bash
+docker run -d -p 5000:5000 --env-file .env --name backend-practice-container backend-practice-app
+```
+
+### 3. Run RedisInsight GUI (Optional)
+```bash
+docker compose -f redis.yml up -d
+```
+Access RedisInsight in your browser at `http://localhost:5540`.
