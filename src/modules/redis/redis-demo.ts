@@ -108,4 +108,124 @@ router.get(
   })
 );
 
+// 7. LIST (Recent activity feed / simple queue)
+router.post(
+  "/logs",
+  catchAsync(async (req: Request, res: Response) => {
+    const { action } = req.body;
+    const redisKey = "activity:logs";
+
+    await redisClient.lPush(redisKey, `${new Date().toISOString()} - ${action}`);
+    await redisClient.lTrim(redisKey, 0, 9);
+
+    const recentLogs = await redisClient.lRange(redisKey, 0, -1);
+    ApiResponse.success(res, recentLogs, "Activity logged.");
+  })
+);
+
+// 8. SET (Unique items — e.g., post likers)
+router.post(
+  "/likes/:postId",
+  catchAsync(async (req: Request, res: Response) => {
+    const postId = String(req.params.postId);
+    const { userId } = req.body;
+    const redisKey = `post:${postId}:likes`;
+
+    await redisClient.sAdd(redisKey, String(userId));
+    const totalLikes = await redisClient.sCard(redisKey);
+    const likedBy = await redisClient.sMembers(redisKey);
+
+    ApiResponse.success(res, { totalLikes, likedBy }, "Like recorded.");
+  })
+);
+
+// 9. DELETE (Cache invalidation)
+router.delete(
+  "/delete/:key",
+  catchAsync(async (req: Request, res: Response) => {
+    const key = String(req.params.key);
+    const deletedCount = await redisClient.del(key);
+
+    if (!deletedCount) {
+      throw new ApiError(404, "Key not found or expired");
+    }
+
+    ApiResponse.success(res, { key, deleted: true }, `Deleted '${key}'.`);
+  })
+);
+
+// 10. LIST Queue Operations (LPUSH, RPUSH, LRANGE, LPOP, RPOP, LREM)
+router.post(
+  "/students/left",
+  catchAsync(async (req: Request, res: Response) => {
+    const { name } = req.body;
+    const length = await redisClient.lPush("student", String(name));
+
+    ApiResponse.success(res, { name, length }, "Item listed on the left.");
+  })
+);
+
+router.post(
+  "/students/right",
+  catchAsync(async (req: Request, res: Response) => {
+    const { name } = req.body;
+    const length = await redisClient.rPush("student", String(name));
+
+    ApiResponse.success(res, { name, length }, "Item listed on the right.");
+  })
+);
+
+router.get(
+  "/students",
+  catchAsync(async (_req: Request, res: Response) => {
+    const students = await redisClient.lRange("student", 0, -1);
+
+    ApiResponse.success(res, students, "Students retrieved successfully.");
+  })
+);
+
+router.delete(
+  "/students/left",
+  catchAsync(async (_req: Request, res: Response) => {
+    const removed = await redisClient.lPop("student");
+
+    if (!removed) {
+      throw new ApiError(404, "List is empty");
+    }
+
+    ApiResponse.success(res, { removed }, `Removed '${removed}' from start.`);
+  })
+);
+
+router.delete(
+  "/students/right",
+  catchAsync(async (_req: Request, res: Response) => {
+    const removed = await redisClient.rPop("student");
+
+    if (!removed) {
+      throw new ApiError(404, "List is empty");
+    }
+
+    ApiResponse.success(res, { removed }, `Removed '${removed}' from end.`);
+  })
+);
+
+router.delete(
+  "/students/remove",
+  catchAsync(async (req: Request, res: Response) => {
+    const { name } = req.body;
+    const removedCount = await redisClient.lRem("student", 0, String(name));
+
+    if (!removedCount) {
+      throw new ApiError(404, "Key not found or expired");
+    }
+
+    ApiResponse.success(
+      res,
+      { name, removedCount },
+      `Removed '${name}' from list.`
+    );
+  })
+);
+
 export const redisDemo = router;

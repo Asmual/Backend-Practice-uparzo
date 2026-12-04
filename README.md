@@ -1,23 +1,26 @@
 # Backend Practice Project
 
-A modular, scalable, and production-ready REST API boilerplate built with **Node.js**, **Express 5**, **TypeScript**, **PostgreSQL**, **Prisma 7**, and **Zod**.
+A modular, scalable, and production-ready REST API boilerplate built with **Node.js**, **Express 5**, **TypeScript**, **PostgreSQL**, **Prisma 7**, **Redis**, and **Zod**.
 
 ---
 
-## 🛠 Tech Stack
+## Tech Stack
 
 - **Runtime:** Node.js (ESM `nodenext`)
 - **Framework:** Express 5
 - **Language:** TypeScript
 - **Database & ORM:** PostgreSQL (Neon) with Prisma 7 (`@prisma/adapter-pg`)
+- **Cache & OTP Store:** Redis (`redis`)
 - **Validation:** Zod
+- **Media Storage:** Cloudinary & Cloudflare R2 (`multer` + `sharp`)
+- **Email Service:** Nodemailer (SMTP)
 - **Authentication & Security:** bcrypt, cors, cookie-parser
 - **Package Manager:** pnpm
 - **Dev Runner:** tsx
 
 ---
 
-## 📂 Project Structure
+## Project Structure
 
 ```text
 ├── prisma/
@@ -26,24 +29,33 @@ A modular, scalable, and production-ready REST API boilerplate built with **Node
 │   └── user.prisma              # User data model
 ├── src/
 │   ├── config/
+│   │   ├── cloudinary.ts        # Cloudinary SDK configuration
 │   │   ├── env.config.ts        # Environment variable configuration
-│   │   └── prisma.config.ts     # Prisma client instance with connection pooling
+│   │   ├── prisma.config.ts     # Prisma client instance with connection pooling
+│   │   ├── r2.ts                # Cloudflare R2 S3Client configuration
+│   │   └── redis.config.ts      # Redis client with reconnect strategy
 │   ├── middleware/
 │   │   ├── globalErrorHandler.ts# Centralized error handler
 │   │   ├── notFound.ts          # 404 Route Not Found handler
+│   │   ├── r2_middelware.ts     # Multer memory upload & MIME filter
 │   │   └── validateRequest.ts   # Zod request validation middleware
 │   ├── modules/
-│   │   └── auth/                # Authentication module (types, service, controller, routes, validation)
+│   │   ├── auth/                # Authentication module (OTP, email, avatar upload)
+│   │   └── redis/               # Redis data structures demo endpoints
 │   ├── routes/
 │   │   └── routes.ts            # Centralized API router (/api/v1)
 │   ├── types/
 │   │   └── index.ts             # Global TypeScript types
 │   ├── utils/
+│   │   ├── email/               # Nodemailer transport & templates
 │   │   ├── ApiError.ts          # Custom API error class
 │   │   ├── ApiResponse.ts       # Standardized response helper
-│   │   └── catchAsync.ts        # Async error wrapper
+│   │   ├── catchAsync.ts        # Async error wrapper
+│   │   ├── cloudinaryStorage.ts # Cloudinary Sharp image upload helper
+│   │   ├── imgeUpload.ts        # Unified storage router (Cloudinary / R2)
+│   │   └── r2Storage.ts         # R2 Sharp image upload helper
 │   ├── app.ts                   # Express application setup
-│   └── server.ts                # Server bootstrap & graceful shutdown
+│   └── server.ts                # Server bootstrap, Redis connect & graceful shutdown
 ├── .env.example                 # Example environment variables
 ├── package.json                 # Project dependencies & scripts
 ├── prisma7.config.ts            # Prisma 7 configuration file
@@ -52,13 +64,14 @@ A modular, scalable, and production-ready REST API boilerplate built with **Node
 
 ---
 
-## 🚀 Getting Started
+## Getting Started
 
 ### 1. Prerequisites
 
 - [Node.js](https://nodejs.org/) (v20+ recommended)
 - [pnpm](https://pnpm.io/) (`npm i -g pnpm`)
 - PostgreSQL database (e.g., [Neon](https://neon.tech/))
+- Redis instance (e.g., [Redis Cloud](https://redis.io/) or [Upstash](https://upstash.com/))
 
 ### 2. Installation
 
@@ -70,7 +83,7 @@ pnpm install
 
 ### 3. Environment Configuration
 
-Copy `.env.example` to `.env` and provide your database credentials:
+Copy `.env.example` to `.env` and provide your credentials:
 
 ```bash
 cp .env.example .env
@@ -82,6 +95,7 @@ Example configuration:
 PORT=5000
 NODE_ENVIRONMENT=development
 DATABASE_URL="postgresql://neondb_owner:password@ep-your-endpoint-pooler.c-2.ap-southeast-1.aws.neon.tech/neondb?sslmode=require"
+REDIS_URL="redis://default:password@your-redis-endpoint:15096"
 ```
 
 ### 4. Database Setup
@@ -104,69 +118,24 @@ pnpm build
 
 ---
 
-## 📡 API Endpoints
+## API Endpoints
 
 All API routes are prefixed under `/api/v1`.
 
 ### 1. Health Check
 - **Method:** `GET`
 - **URL:** `/`
-- **Response:**
-  ```json
-  {
-    "success": true,
-    "message": "Server is running on port 5000"
-  }
-  ```
 
-### 2. User Registration
-- **Method:** `POST`
-- **URL:** `/api/v1/auth/register`
-- **Headers:** `Content-Type: application/json`
-- **Request Body:**
-  ```json
-  {
-    "name": "John Doe",
-    "email": "john@example.com",
-    "password": "password123"
-  }
-  ```
-- **Response (200 OK):**
-  ```json
-  {
-    "success": true,
-    "message": "Register successful",
-    "data": {
-      "id": "uuid",
-      "name": "John Doe",
-      "email": "john@example.com",
-      "role": "USER",
-      "createAt": "2026-11-21T00:00:00.000Z",
-      "updateAt": "2026-11-21T00:00:00.000Z"
-    }
-  }
-  ```
+### 2. Auth Module (`/api/v1/auth`)
+- **POST `/register`**: Registers a user (supports optional `avatar` file upload), hashes password with `bcrypt`, stores 6-digit OTP in Redis for 5 minutes (`otp:<email>`), and sends a verification email.
+- **POST `/login`**: Demo login endpoint.
 
-### 3. User Login
-- **Method:** `POST`
-- **URL:** `/api/v1/auth/login`
-- **Headers:** `Content-Type: application/json`
-- **Request Body:**
-  ```json
-  {
-    "email": "john@example.com",
-    "password": "password123"
-  }
-  ```
-- **Response (200 OK):**
-  ```json
-  {
-    "success": true,
-    "message": "Login successful",
-    "data": {
-      "id": "uuid",
-      "name": "John Doe",
-      "email": "john@example.com"
-    }
-  }
-  ```
+### 3. Redis Demo Module (`/api/v1/redis-demo`)
+- **POST `/set`** & **GET `/get/:key`**: Store and retrieve JSON strings.
+- **POST `/set-ttl`** & **GET `/ttl/:key`**: Store values with expiration TTL and inspect remaining seconds.
+- **POST `/views/:page`**: Increment atomic page view counter.
+- **POST `/user-hash`** & **GET `/user-hash/:userId`**: Store and fetch structured Redis hashes.
+- **POST `/logs`**: Push recent activity logs (trimmed to last 10).
+- **POST `/likes/:postId`**: Track unique post likers using Redis Sets.
+- **DELETE `/delete/:key`**: Delete a cached key.
+- **POST `/students/left`**, **POST `/students/right`**, **GET `/students`**, **DELETE `/students/left`**, **DELETE `/students/right`**, **DELETE `/students/remove`**: Redis List queue operations.
