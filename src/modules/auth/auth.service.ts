@@ -1,11 +1,12 @@
 import bcrypt from "bcrypt";
+import { randomInt } from "node:crypto";
 import { StatusCodes } from "http-status-codes";
 import { prisma } from "../../config/prisma.config.js";
+import { redisClient } from "../../config/redis.config.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { ILoginPayload, IRegisterUser, IUserResponse } from "./auth.types.js";
 import { uploadImage } from "../../utils/imgeUpload.js";
 import { sendEmail } from "../../utils/email/sendEmail.js";
-import { welcomeEmailTemplate } from "../../utils/email/emailTemplates.js";
 
 const mockUser = {
   id: "usr_101",
@@ -33,11 +34,13 @@ const login = (payload: ILoginPayload): IUserResponse => {
 };
 
 const registerUser = async (payload: IRegisterUser, avatarBuffer?: Buffer) => {
+  let avatarKey: string | null = null;
   let avatarUrl: string | null = null;
 
   if (avatarBuffer) {
     try {
       const uploaded = await uploadImage(avatarBuffer, { folder: "avatar" });
+      avatarKey = uploaded.key;
       avatarUrl = uploaded.url;
     } catch (uploadError) {
       console.error("Avatar upload failed:", uploadError);
@@ -60,22 +63,29 @@ const registerUser = async (payload: IRegisterUser, avatarBuffer?: Buffer) => {
       email: payload.email,
       password: hashedPassword,
       avatar: avatarUrl,
+      imgKey: avatarKey,
     },
     omit: {
       password: true,
     },
   });
 
-  // Send automated welcome email in background
+  // Generate 6-digit OTP and store in Redis with 5 minutes expiration
+  const otp = randomInt(100000, 999999).toString();
+  if (redisClient.isOpen) {
+    await redisClient.set(`otp:${newUser.email}`, otp, { EX: 300 });
+  }
+
+  // Send OTP verification email in background
   try {
     await sendEmail({
       to: newUser.email,
-      subject: "Welcome to Rise Together",
-      html: welcomeEmailTemplate(newUser.name),
+      subject: "Verify Your Email Address",
+      html: `<p>Hi ${newUser.name},</p><p>Your verification OTP is: <strong>${otp}</strong>. It expires in 5 minutes.</p>`,
     });
-    console.log("Welcome email sent successfully to", newUser.email);
+    console.log("OTP email sent successfully to", newUser.email);
   } catch (emailError) {
-    console.error("Welcome email failed to send:", emailError);
+    console.error("OTP email failed to send:", emailError);
   }
 
   return newUser;
