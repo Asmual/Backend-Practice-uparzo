@@ -52,5 +52,6 @@
       "prisma",
       "sharp"
     ]
-  }
+  },
+  "packageManager": "pnpm@12.21.0"
 }
