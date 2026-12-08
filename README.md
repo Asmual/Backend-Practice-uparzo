@@ -159,3 +159,25 @@ docker run -d -p 5000:5000 --env-file .env --name backend-practice-container bac
 docker compose -f redis.yml up -d
 ```
 Access RedisInsight in your browser at `http://localhost:5540`.
+
+### 4. Run Full Stack with Docker Compose
+Starts Backend (`5000`), PostgreSQL (`5432`), and Redis (`6379`) together:
+```bash
+docker compose up -d --build
+```
+
+---
+
+## CI/CD Pipeline (GitHub Actions)
+
+1. **CI — Code Quality Check (`.github/workflows/ci.yaml`)**
+   - Triggers on every push to `main`.
+   - Installs dependencies (`pnpm install --frozen-lockfile`), generates Prisma Client, and runs `pnpm build`.
+
+2. **CD — Docker Deploy (`.github/workflows/cd.yaml`)**
+   - Runs automatically after `Code Quality Check` succeeds.
+   - Builds and pushes the Docker image to Docker Hub, then triggers Render deployment via `RENDER_DEPLOY_HOOK`.
+   - Required GitHub Actions Secrets:
+     - `DOCKER_USERNAME`
+     - `DOCKER_TOKEN`
+     - `RENDER_DEPLOY_HOOK`
